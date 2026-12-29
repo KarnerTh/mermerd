@@ -27,6 +27,7 @@ type ColumnResult struct {
 }
 
 type ConstraintResultList []ConstraintResult
+
 type ConstraintResult struct {
 	FkTable        string
 	FkSchema       string
@@ -36,6 +37,7 @@ type ConstraintResult struct {
 	ColumnName     string
 	IsPrimary      bool
 	HasMultiplePK  bool
+	IsNullable     bool
 }
 
 // AppendIfNotExists ensures that only unique items are appended to the list of constraints

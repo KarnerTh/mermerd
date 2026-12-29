@@ -121,6 +121,8 @@ func TestDatabaseIntegrations(t *testing.T) {
 					{Schema: schema, Name: "article_label"},
 					{Schema: schema, Name: "test_1_a"},
 					{Schema: schema, Name: "test_1_b"},
+					{Schema: schema, Name: "test_nullable_fk"},
+					{Schema: schema, Name: "test_nullable_composite_fk"},
 					{Schema: schema, Name: "test_2_enum"},
 					{Schema: schema, Name: "test_3_a"},
 				}
@@ -171,6 +173,11 @@ func TestDatabaseIntegrations(t *testing.T) {
 					{tableName: "test_1_b", expectedColumns: []columnTestResult{
 						{Name: "aid", isPrimary: true, isForeign: true, isUnique: false, isNullable: false},
 						{Name: "bid", isPrimary: true, isForeign: true, isUnique: false, isNullable: false},
+					}},
+					{tableName: "test_nullable_fk", expectedColumns: []columnTestResult{
+						{Name: "id", isPrimary: true, isForeign: false, isUnique: false, isNullable: false},
+						{Name: "article_id", isPrimary: false, isForeign: true, isUnique: false, isNullable: false},
+						{Name: "label_id", isPrimary: false, isForeign: true, isUnique: false, isNullable: true},
 					}},
 				}
 
@@ -282,6 +289,37 @@ func TestDatabaseIntegrations(t *testing.T) {
 						assert.Equal(t, constraintResults[1].ColumnName, "bid")
 					}
 				})
+
+				t.Run("Nullable foreign keys", func(t *testing.T) {
+					subTestCases := []struct {
+						tableName string
+						expected  map[string]bool
+					}{
+						{"article_comment", map[string]bool{"article_id": false}},
+						{"test_nullable_fk", map[string]bool{"article_id": false, "label_id": true}},
+						// one nullable column makes the whole foreign key nullable
+						{"test_nullable_composite_fk", map[string]bool{"id": true, "parent_xid": true}},
+					}
+
+					for _, subTestCase := range subTestCases {
+						t.Run(subTestCase.tableName, func(t *testing.T) {
+							// Arrange
+							tableName := TableDetail{Schema: testCase.schema, Name: subTestCase.tableName}
+
+							// Act
+							constraintResults, err := connector.GetConstraints(tableName)
+
+							// Assert
+							assert.Nil(t, err)
+							assert.Len(t, constraintResults, len(subTestCase.expected))
+							result := map[string]bool{}
+							for _, constraint := range constraintResults {
+								result[constraint.ColumnName] = constraint.IsNullable
+							}
+							assert.Equal(t, subTestCase.expected, result)
+						})
+					}
+				})
 			})
 
 			t.Run("Multiple schemas (Issue #23)", func(t *testing.T) {
@@ -308,6 +346,8 @@ func TestDatabaseIntegrations(t *testing.T) {
 						{Schema: testCase.schema, Name: "article_label"},
 						{Schema: testCase.schema, Name: "test_1_a"},
 						{Schema: testCase.schema, Name: "test_1_b"},
+						{Schema: testCase.schema, Name: "test_nullable_fk"},
+						{Schema: testCase.schema, Name: "test_nullable_composite_fk"},
 						{Schema: testCase.schema, Name: "test_2_enum"},
 						{Schema: testCase.schema, Name: "test_3_a"},
 						{Schema: secondSchema, Name: "test_3_b"},
@@ -363,6 +403,30 @@ func TestDatabaseIntegrations(t *testing.T) {
 						assert.Equal(t, constraintResults[0].PkSchema, testCase.schema)
 					}
 				})
+			})
+
+			t.Run("Same constraint name in multiple schemas", func(t *testing.T) {
+				if testCase.dbType != Postgres && testCase.dbType != MsSql {
+					t.Skip("Test specific to Postgres and MSSQL")
+				}
+
+				connector := getConnectionAndConnect(t)
+
+				for schema, isNullable := range map[string]bool{"tenant_1": true, "tenant_2": false} {
+					t.Run(schema, func(t *testing.T) {
+						// Act
+						constraintResults, err := connector.GetConstraints(TableDetail{Schema: schema, Name: "comments"})
+
+						// Assert
+						assert.Nil(t, err)
+						assert.Len(t, constraintResults, 1)
+						if len(constraintResults) >= 1 {
+							assert.Equal(t, schema, constraintResults[0].FkSchema)
+							assert.Equal(t, schema, constraintResults[0].PkSchema)
+							assert.Equal(t, isNullable, constraintResults[0].IsNullable)
+						}
+					})
+				}
 			})
 
 			t.Run("Cross-schema constraints with duplicate constraint names", func(t *testing.T) {
