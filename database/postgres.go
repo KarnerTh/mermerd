@@ -51,6 +51,10 @@ func (c *postgresConnector) GetSchemas() ([]string, error) {
 		schemas = append(schemas, schema)
 	}
 
+	if err = rows.Err(); err != nil {
+		return nil, err
+	}
+
 	return schemas, nil
 }
 
@@ -76,6 +80,10 @@ func (c *postgresConnector) GetTables(schemaNames []string) ([]TableDetail, erro
 		table.Name = SanitizeValue(table.Name)
 
 		tables = append(tables, table)
+	}
+
+	if err = rows.Err(); err != nil {
+		return nil, err
 	}
 
 	return tables, nil
@@ -146,6 +154,10 @@ func (c *postgresConnector) GetColumns(tableName TableDetail) ([]ColumnResult, e
 		column.DataType = SanitizeValue(column.DataType)
 
 		columns = append(columns, column)
+	}
+
+	if err = rows.Err(); err != nil {
+		return nil, err
 	}
 
 	return columns, nil
@@ -244,6 +256,10 @@ func (c *postgresConnector) GetConstraints(tableName TableDetail) ([]ConstraintR
 		}
 
 		constraints = append(constraints, constraint)
+	}
+
+	if err = rows.Err(); err != nil {
+		return nil, err
 	}
 
 	return constraints, nil

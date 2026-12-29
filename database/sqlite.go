@@ -71,6 +71,10 @@ func (c *sqliteConnector) GetTables(schemaNames []string) ([]TableDetail, error)
 		tables = append(tables, table)
 	}
 
+	if err = rows.Err(); err != nil {
+		return nil, err
+	}
+
 	return tables, nil
 }
 
@@ -107,6 +111,10 @@ func (c *sqliteConnector) GetColumns(tableName TableDetail) ([]ColumnResult, err
 		column.DataType = SanitizeValue(column.DataType)
 
 		columns = append(columns, column)
+	}
+
+	if err = rows.Err(); err != nil {
+		return nil, err
 	}
 
 	return columns, nil
@@ -165,6 +173,10 @@ select
 		}
 
 		constraints = append(constraints, constraint)
+	}
+
+	if err = rows.Err(); err != nil {
+		return nil, err
 	}
 
 	return constraints, nil

@@ -51,6 +51,10 @@ func (c *mySqlConnector) GetSchemas() ([]string, error) {
 		schemas = append(schemas, schema)
 	}
 
+	if err = rows.Err(); err != nil {
+		return nil, err
+	}
+
 	return schemas, nil
 }
 
@@ -79,6 +83,10 @@ func (c *mySqlConnector) GetTables(schemaNames []string) ([]TableDetail, error) 
 		table.Name = SanitizeValue(table.Name)
 
 		tables = append(tables, table)
+	}
+
+	if err = rows.Err(); err != nil {
+		return nil, err
 	}
 
 	return tables, nil
@@ -129,6 +137,10 @@ func (c *mySqlConnector) GetColumns(tableName TableDetail) ([]ColumnResult, erro
 		columns = append(columns, column)
 	}
 
+	if err = rows.Err(); err != nil {
+		return nil, err
+	}
+
 	return columns, nil
 }
 
@@ -140,18 +152,19 @@ func (c *mySqlConnector) GetConstraints(tableName TableDetail) ([]ConstraintResu
          kcu.REFERENCED_TABLE_SCHEMA,
 			   c.CONSTRAINT_NAME,
        		   kcu.COLUMN_NAME,
-			   (
-				   select kc2.CONSTRAINT_NAME is not null "isPrimary"
+			   exists(
+				   select 1
 				   from information_schema.KEY_COLUMN_USAGE kc
-							left join information_schema.KEY_COLUMN_USAGE kc2
-									  ON kc.COLUMN_NAME = kc2.COLUMN_NAME AND kc2.CONSTRAINT_NAME = 'PRIMARY' AND
-										 kc2.TABLE_NAME = kc.TABLE_NAME
-           		    where kc.CONSTRAINT_NAME = c.CONSTRAINT_NAME and kc.COLUMN_NAME = kcu.COLUMN_NAME
+				   where kc.TABLE_SCHEMA = kcu.TABLE_SCHEMA
+					 and kc.TABLE_NAME = kcu.TABLE_NAME
+					 and kc.COLUMN_NAME = kcu.COLUMN_NAME
+					 and kc.CONSTRAINT_NAME = 'PRIMARY'
 			   ) "isPrimary",
 			   (
 				   select COUNT(*) > 1
 				   from information_schema.KEY_COLUMN_USAGE kc
-				   where kc.TABLE_NAME = c.TABLE_NAME
+				   where kc.TABLE_SCHEMA = kcu.TABLE_SCHEMA
+					 and kc.TABLE_NAME = kcu.TABLE_NAME
 					 and kc.CONSTRAINT_NAME = 'PRIMARY'
 			   ) "hasMultiplePk",
 			   exists(
@@ -184,6 +197,10 @@ func (c *mySqlConnector) GetConstraints(tableName TableDetail) ([]ConstraintResu
 			   ) "isUnique"
 		from information_schema.REFERENTIAL_CONSTRAINTS c
     		inner join information_schema.KEY_COLUMN_USAGE kcu on c.CONSTRAINT_NAME = kcu.CONSTRAINT_NAME
+				and c.CONSTRAINT_SCHEMA = kcu.CONSTRAINT_SCHEMA
+				and c.TABLE_NAME = kcu.TABLE_NAME
+				-- a unique key can have the same name as the foreign key
+				and kcu.REFERENCED_TABLE_NAME is not null
 		where c.CONSTRAINT_SCHEMA = ? and (c.TABLE_NAME = ? or c.REFERENCED_TABLE_NAME = ?)
 		`, tableName.Schema, tableName.Name, tableName.Name)
 	if err != nil {
@@ -211,6 +228,10 @@ func (c *mySqlConnector) GetConstraints(tableName TableDetail) ([]ConstraintResu
 		}
 
 		constraints = append(constraints, constraint)
+	}
+
+	if err = rows.Err(); err != nil {
+		return nil, err
 	}
 
 	return constraints, nil

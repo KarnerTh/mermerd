@@ -30,6 +30,7 @@ services:
       - ./mysql/mysql-enum-setup.sql:/docker-entrypoint-initdb.d/2.sql
       - ./mysql/mysql-multiple-databases.sql:/docker-entrypoint-initdb.d/3.sql
       - ./mysql/mysql-unique-fk.sql:/docker-entrypoint-initdb.d/4.sql
+      - ./mysql/mysql-constraint-names.sql:/docker-entrypoint-initdb.d/5.sql
   mermerd-mssql-test-db:
     image: mcr.microsoft.com/mssql/server:2019-latest
     environment:

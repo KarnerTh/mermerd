@@ -446,8 +446,8 @@ func TestDatabaseIntegrations(t *testing.T) {
 			})
 
 			t.Run("Same constraint name in multiple schemas", func(t *testing.T) {
-				if testCase.dbType != Postgres && testCase.dbType != MsSql {
-					t.Skip("Test specific to Postgres and MSSQL")
+				if testCase.dbType == Sqlite3 {
+					t.Skip("Sqlite3 does not support multiple schemas")
 				}
 
 				connector := getConnectionAndConnect(t)
@@ -466,11 +466,37 @@ func TestDatabaseIntegrations(t *testing.T) {
 						if len(constraintResults) >= 1 {
 							assert.Equal(t, schema, constraintResults[0].FkSchema)
 							assert.Equal(t, schema, constraintResults[0].PkSchema)
+							assert.False(t, constraintResults[0].HasMultiplePK)
 							assert.Equal(t, expected.isNullable, constraintResults[0].IsNullable)
 							assert.Equal(t, expected.isUnique, constraintResults[0].IsUnique)
 						}
 					})
 				}
+			})
+
+			t.Run("Unique key and foreign key with the same name", func(t *testing.T) {
+				if testCase.dbType != MySql {
+					t.Skip("Test specific to MySQL")
+				}
+
+				// Arrange
+				connector := getConnectionAndConnect(t)
+
+				// Act
+				constraintResults, err := connector.GetConstraints(TableDetail{Schema: "tenant_1", Name: "profiles"})
+
+				// Assert
+				assert.Nil(t, err)
+				assert.Equal(t, []ConstraintResult{{
+					FkTable:        "profiles",
+					FkSchema:       "tenant_1",
+					PkTable:        "users",
+					PkSchema:       "tenant_1",
+					ConstraintName: "profiles_user",
+					ColumnName:     "user_id",
+					IsNullable:     true,
+					IsUnique:       true,
+				}}, constraintResults)
 			})
 
 			t.Run("Cross-schema constraints with duplicate constraint names", func(t *testing.T) {

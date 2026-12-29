@@ -74,6 +74,10 @@ func (c *mssqlConnector) GetSchemas() ([]string, error) {
 		schemas = append(schemas, schema)
 	}
 
+	if err = rows.Err(); err != nil {
+		return nil, err
+	}
+
 	return schemas, nil
 }
 
@@ -104,6 +108,10 @@ func (c *mssqlConnector) GetTables(schemaNames []string) ([]TableDetail, error) 
 		table.Name = SanitizeValue(table.Name)
 
 		tables = append(tables, table)
+	}
+
+	if err = rows.Err(); err != nil {
+		return nil, err
 	}
 
 	return tables, nil
@@ -155,6 +163,10 @@ func (c *mssqlConnector) GetColumns(tableName TableDetail) ([]ColumnResult, erro
 		column.DataType = SanitizeValue(column.DataType)
 
 		columns = append(columns, column)
+	}
+
+	if err = rows.Err(); err != nil {
+		return nil, err
 	}
 
 	return columns, nil
@@ -248,6 +260,10 @@ where c.CONSTRAINT_SCHEMA = @p1 and (fk.table_name = @p2 or pk.table_name = @p2)
 		}
 
 		constraints = append(constraints, constraint)
+	}
+
+	if err = rows.Err(); err != nil {
+		return nil, err
 	}
 
 	return constraints, nil
