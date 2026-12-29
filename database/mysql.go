@@ -51,6 +51,10 @@ func (c *mySqlConnector) GetSchemas() ([]string, error) {
 		schemas = append(schemas, schema)
 	}
 
+	if err = rows.Err(); err != nil {
+		return nil, err
+	}
+
 	return schemas, nil
 }
 
@@ -79,6 +83,10 @@ func (c *mySqlConnector) GetTables(schemaNames []string) ([]TableDetail, error) 
 		table.Name = SanitizeValue(table.Name)
 
 		tables = append(tables, table)
+	}
+
+	if err = rows.Err(); err != nil {
+		return nil, err
 	}
 
 	return tables, nil
@@ -129,6 +137,10 @@ func (c *mySqlConnector) GetColumns(tableName TableDetail) ([]ColumnResult, erro
 		columns = append(columns, column)
 	}
 
+	if err = rows.Err(); err != nil {
+		return nil, err
+	}
+
 	return columns, nil
 }
 
@@ -140,22 +152,55 @@ func (c *mySqlConnector) GetConstraints(tableName TableDetail) ([]ConstraintResu
          kcu.REFERENCED_TABLE_SCHEMA,
 			   c.CONSTRAINT_NAME,
        		   kcu.COLUMN_NAME,
-			   (
-				   select kc2.CONSTRAINT_NAME is not null "isPrimary"
+			   exists(
+				   select 1
 				   from information_schema.KEY_COLUMN_USAGE kc
-							left join information_schema.KEY_COLUMN_USAGE kc2
-									  ON kc.COLUMN_NAME = kc2.COLUMN_NAME AND kc2.CONSTRAINT_NAME = 'PRIMARY' AND
-										 kc2.TABLE_NAME = kc.TABLE_NAME
-           		    where kc.CONSTRAINT_NAME = c.CONSTRAINT_NAME and kc.COLUMN_NAME = kcu.COLUMN_NAME
+				   where kc.TABLE_SCHEMA = kcu.TABLE_SCHEMA
+					 and kc.TABLE_NAME = kcu.TABLE_NAME
+					 and kc.COLUMN_NAME = kcu.COLUMN_NAME
+					 and kc.CONSTRAINT_NAME = 'PRIMARY'
 			   ) "isPrimary",
 			   (
 				   select COUNT(*) > 1
 				   from information_schema.KEY_COLUMN_USAGE kc
-				   where kc.TABLE_NAME = c.TABLE_NAME
+				   where kc.TABLE_SCHEMA = kcu.TABLE_SCHEMA
+					 and kc.TABLE_NAME = kcu.TABLE_NAME
 					 and kc.CONSTRAINT_NAME = 'PRIMARY'
-			   ) "hasMultiplePk"
+			   ) "hasMultiplePk",
+			   exists(
+				   select 1
+				   from information_schema.KEY_COLUMN_USAGE kc
+							inner join information_schema.COLUMNS col
+									   on col.TABLE_SCHEMA = kc.TABLE_SCHEMA and col.TABLE_NAME = kc.TABLE_NAME and
+										  col.COLUMN_NAME = kc.COLUMN_NAME
+				   where kc.CONSTRAINT_NAME = kcu.CONSTRAINT_NAME
+					 and kc.CONSTRAINT_SCHEMA = kcu.CONSTRAINT_SCHEMA
+					 and kc.TABLE_NAME = kcu.TABLE_NAME
+					 and col.IS_NULLABLE = 'YES'
+			   ) "isNullable",
+			   exists(
+				   select 1
+				   from information_schema.STATISTICS s
+				   where s.TABLE_SCHEMA = kcu.TABLE_SCHEMA
+					 and s.TABLE_NAME = kcu.TABLE_NAME
+					 and s.COLUMN_NAME = kcu.COLUMN_NAME
+					 and s.NON_UNIQUE = 0
+					 and s.INDEX_NAME <> 'PRIMARY'
+					 and not exists(
+						 select 1
+						 from information_schema.STATISTICS other
+						 where other.TABLE_SCHEMA = s.TABLE_SCHEMA
+						   and other.TABLE_NAME = s.TABLE_NAME
+						   and other.INDEX_NAME = s.INDEX_NAME
+						   and other.SEQ_IN_INDEX <> s.SEQ_IN_INDEX
+					 )
+			   ) "isUnique"
 		from information_schema.REFERENTIAL_CONSTRAINTS c
     		inner join information_schema.KEY_COLUMN_USAGE kcu on c.CONSTRAINT_NAME = kcu.CONSTRAINT_NAME
+				and c.CONSTRAINT_SCHEMA = kcu.CONSTRAINT_SCHEMA
+				and c.TABLE_NAME = kcu.TABLE_NAME
+				-- a unique key can have the same name as the foreign key
+				and kcu.REFERENCED_TABLE_NAME is not null
 		where c.CONSTRAINT_SCHEMA = ? and (c.TABLE_NAME = ? or c.REFERENCED_TABLE_NAME = ?)
 		`, tableName.Schema, tableName.Name, tableName.Name)
 	if err != nil {
@@ -174,6 +219,8 @@ func (c *mySqlConnector) GetConstraints(tableName TableDetail) ([]ConstraintResu
 			&constraint.ColumnName,
 			&constraint.IsPrimary,
 			&constraint.HasMultiplePK,
+			&constraint.IsNullable,
+			&constraint.IsUnique,
 		)
 
 		if err != nil {
@@ -181,6 +228,10 @@ func (c *mySqlConnector) GetConstraints(tableName TableDetail) ([]ConstraintResu
 		}
 
 		constraints = append(constraints, constraint)
+	}
+
+	if err = rows.Err(); err != nil {
+		return nil, err
 	}
 
 	return constraints, nil

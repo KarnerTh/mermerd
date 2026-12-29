@@ -74,6 +74,10 @@ func (c *mssqlConnector) GetSchemas() ([]string, error) {
 		schemas = append(schemas, schema)
 	}
 
+	if err = rows.Err(); err != nil {
+		return nil, err
+	}
+
 	return schemas, nil
 }
 
@@ -104,6 +108,10 @@ func (c *mssqlConnector) GetTables(schemaNames []string) ([]TableDetail, error) 
 		table.Name = SanitizeValue(table.Name)
 
 		tables = append(tables, table)
+	}
+
+	if err = rows.Err(); err != nil {
+		return nil, err
 	}
 
 	return tables, nil
@@ -157,6 +165,10 @@ func (c *mssqlConnector) GetColumns(tableName TableDetail) ([]ColumnResult, erro
 		columns = append(columns, column)
 	}
 
+	if err = rows.Err(); err != nil {
+		return nil, err
+	}
+
 	return columns, nil
 }
 
@@ -172,23 +184,55 @@ select fk.table_name,
                (select IIF(tc.constraint_type is not null, 'true', 'false')
                 from information_schema.key_column_usage kc
                          inner join information_schema.key_column_usage kc2
-                                    ON kc2.column_name = kc.column_name and kc2.table_name = kc.table_name
+                                    ON kc2.column_name = kc.column_name and kc2.table_name = kc.table_name and
+                                       kc2.table_schema = kc.table_schema
                          inner join information_schema.table_constraints tc
                                     on kc2.constraint_name = tc.constraint_name and
+                                       kc2.constraint_schema = tc.constraint_schema and
                                        tc.constraint_type = 'PRIMARY KEY'
                 where kc.constraint_name = c.constraint_name
+                  and kc.constraint_schema = c.constraint_schema
                   and kc.column_name = kcu.column_name), 'false') "isPrimary",
        (select IIF(COUNT(*) > 1, 'true', 'false')
         from information_schema.table_constraints tc
                  -- one constraint can have multiple columns
                  inner join information_schema.key_column_usage kc
-                            on kc.constraint_name = tc.constraint_name
+                            on kc.constraint_name = tc.constraint_name and
+                               kc.constraint_schema = tc.constraint_schema
         where tc.table_name = fk.table_name
-          and tc.constraint_type = 'PRIMARY KEY') "hasMultiplePk"
+          and tc.table_schema = fk.table_schema
+          and tc.constraint_type = 'PRIMARY KEY') "hasMultiplePk",
+       IIF(exists(select 1
+                  from information_schema.key_column_usage kc
+                           inner join information_schema.columns col
+                                      on col.table_schema = kc.table_schema and
+                                         col.table_name = kc.table_name and
+                                         col.column_name = kc.column_name
+                  where kc.constraint_name = c.constraint_name
+                    and kc.constraint_schema = c.constraint_schema
+                    and col.is_nullable = 'YES'), 'true', 'false') "isNullable",
+       IIF(exists(select 1
+                  from sys.indexes i
+                           inner join sys.index_columns ic
+                                      on ic.object_id = i.object_id and ic.index_id = i.index_id and ic.key_ordinal > 0
+                  where i.object_id = OBJECT_ID(QUOTENAME(fk.table_schema) + '.' + QUOTENAME(fk.table_name))
+                    and i.is_unique = 1
+                    and i.is_primary_key = 0
+                    and i.is_disabled = 0
+                    -- rows without a reference are irrelevant, so "where <column> is not null" is still unique
+                    -- the collations differ in contained databases, so an explicit one is needed
+                    and (i.has_filter = 0 or i.filter_definition collate catalog_default =
+                                             '(' + QUOTENAME(kcu.column_name) + ' IS NOT NULL)' collate catalog_default)
+                  group by i.index_id
+                  having COUNT(*) = 1
+                     and MAX(COL_NAME(ic.object_id, ic.column_id)) = kcu.column_name), 'true', 'false') "isUnique"
 from information_schema.referential_constraints c
          inner join information_schema.table_constraints fk on c.constraint_name = fk.constraint_name
+             and c.constraint_schema = fk.constraint_schema
          inner join information_schema.table_constraints pk on c.unique_constraint_name = pk.constraint_name
+             and c.unique_constraint_schema = pk.constraint_schema
          inner join information_schema.key_column_usage kcu on c.constraint_name = kcu.constraint_name
+             and c.constraint_schema = kcu.constraint_schema
 where c.CONSTRAINT_SCHEMA = @p1 and (fk.table_name = @p2 or pk.table_name = @p2);
 		`, tableName.Schema, tableName.Name)
 	if err != nil {
@@ -207,6 +251,8 @@ where c.CONSTRAINT_SCHEMA = @p1 and (fk.table_name = @p2 or pk.table_name = @p2)
 			&constraint.ColumnName,
 			&constraint.IsPrimary,
 			&constraint.HasMultiplePK,
+			&constraint.IsNullable,
+			&constraint.IsUnique,
 		)
 
 		if err != nil {
@@ -214,6 +260,10 @@ where c.CONSTRAINT_SCHEMA = @p1 and (fk.table_name = @p2 or pk.table_name = @p2)
 		}
 
 		constraints = append(constraints, constraint)
+	}
+
+	if err = rows.Err(); err != nil {
+		return nil, err
 	}
 
 	return constraints, nil

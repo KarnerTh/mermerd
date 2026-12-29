@@ -13,5 +13,7 @@ echo importing data...
 /opt/mssql-tools18/bin/sqlcmd -S 0.0.0.0 -C -U sa -P $password -d mermerd_test -i ./db-table-setup.sql
 /opt/mssql-tools18/bin/sqlcmd -S 0.0.0.0 -C -U sa -P $password -d mermerd_test -i ./mssql-enum-setup.sql
 /opt/mssql-tools18/bin/sqlcmd -S 0.0.0.0 -C -U sa -P $password -d mermerd_test -i ./mssql-multiple-databases.sql
+/opt/mssql-tools18/bin/sqlcmd -S 0.0.0.0 -C -U sa -P $password -d mermerd_test -i ./mssql-unique-fk.sql
+/opt/mssql-tools18/bin/sqlcmd -S 0.0.0.0 -C -U sa -P $password -i ./mssql-contained-database.sql
 
 echo importing done

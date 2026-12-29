@@ -51,6 +51,10 @@ func (c *postgresConnector) GetSchemas() ([]string, error) {
 		schemas = append(schemas, schema)
 	}
 
+	if err = rows.Err(); err != nil {
+		return nil, err
+	}
+
 	return schemas, nil
 }
 
@@ -76,6 +80,10 @@ func (c *postgresConnector) GetTables(schemaNames []string) ([]TableDetail, erro
 		table.Name = SanitizeValue(table.Name)
 
 		tables = append(tables, table)
+	}
+
+	if err = rows.Err(); err != nil {
+		return nil, err
 	}
 
 	return tables, nil
@@ -148,6 +156,10 @@ func (c *postgresConnector) GetColumns(tableName TableDetail) ([]ColumnResult, e
 		columns = append(columns, column)
 	}
 
+	if err = rows.Err(); err != nil {
+		return nil, err
+	}
+
 	return columns, nil
 }
 
@@ -182,12 +194,41 @@ func (c *postgresConnector) GetConstraints(tableName TableDetail) ([]ConstraintR
 								   and kc.constraint_schema = tc.constraint_schema
 			where tc.table_name = fk.table_name
 			  and tc.table_schema = fk.table_schema
-			  and tc.constraint_type = 'PRIMARY KEY')
+			  and tc.constraint_type = 'PRIMARY KEY'),
+		   exists(select 1
+			from information_schema.key_column_usage kc
+					 inner join information_schema.columns col
+								on col.table_schema = kc.table_schema
+								   and col.table_name = kc.table_name
+								   and col.column_name = kc.column_name
+			where kc.constraint_name = c.constraint_name
+			  and kc.constraint_schema = c.constraint_schema
+			  and kc.table_name = fk.table_name
+			  and col.is_nullable = 'YES') "isNullable",
+		   exists(select 1
+				  from pg_index i
+						   inner join pg_class cls on cls.oid = i.indrelid
+						   inner join pg_namespace ns on ns.oid = cls.relnamespace
+						   inner join pg_attribute a on a.attrelid = i.indrelid and a.attnum = i.indkey[0]
+				  where cls.relname = fk.table_name
+					and ns.nspname = fk.table_schema
+					and a.attname = kcu.column_name
+					-- indnkeyatts excludes the columns of an "include" clause, but does not exist before postgres 11
+					and coalesce((to_jsonb(i) ->> 'indnkeyatts')::int, i.indnatts) = 1
+					and i.indisunique
+					and i.indisvalid
+					and not i.indisprimary
+					-- rows without a reference are irrelevant, so "where <column> is not null" is still unique
+					and (i.indpred is null
+						or pg_get_expr(i.indpred, i.indrelid) = format('(%I IS NOT NULL)', a.attname))) "isUnique"
 	from information_schema.referential_constraints c
 			 inner join information_schema.table_constraints fk on c.constraint_name = fk.constraint_name
+			   and c.constraint_schema = fk.constraint_schema
 			 inner join information_schema.table_constraints pk on c.unique_constraint_name = pk.constraint_name
 			   and c.unique_constraint_schema = pk.constraint_schema
 			 inner join information_schema.key_column_usage kcu on c.constraint_name = kcu.constraint_name
+			   and c.constraint_schema = kcu.constraint_schema
+			   and fk.table_name = kcu.table_name
 	where c.constraint_schema = $1 and (fk.table_name = $2 or pk.table_name = $2);
 		`, tableName.Schema, tableName.Name)
 	if err != nil {
@@ -206,6 +247,8 @@ func (c *postgresConnector) GetConstraints(tableName TableDetail) ([]ConstraintR
 			&constraint.ColumnName,
 			&constraint.IsPrimary,
 			&constraint.HasMultiplePK,
+			&constraint.IsNullable,
+			&constraint.IsUnique,
 		)
 
 		if err != nil {
@@ -213,6 +256,10 @@ func (c *postgresConnector) GetConstraints(tableName TableDetail) ([]ConstraintR
 		}
 
 		constraints = append(constraints, constraint)
+	}
+
+	if err = rows.Err(); err != nil {
+		return nil, err
 	}
 
 	return constraints, nil

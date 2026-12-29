@@ -11,9 +11,16 @@ import (
 )
 
 func getRelation(constraint database.ConstraintResult) ErdRelationType {
-	if constraint.IsPrimary && !constraint.HasMultiplePK {
+	isUnique := constraint.IsUnique || (constraint.IsPrimary && !constraint.HasMultiplePK)
+
+	switch {
+	case isUnique && constraint.IsNullable:
+		return relationOneToZeroOrOne
+	case isUnique:
 		return relationOneToOne
-	} else {
+	case constraint.IsNullable:
+		return relationManyToZeroOrOne
+	default:
 		return relationManyToOne
 	}
 }

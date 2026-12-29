@@ -231,7 +231,11 @@ The table constraints are analysed and interpreted as listed:
 | 1   | <code>a &#124;o--&#124;&#124; b</code> | If table a has a FK to table b and that column is the only PK of table a |
 | 2   | <code>a }o--&#124;&#124; b</code>      | Same as 1, but table a has multiple PK                                   |
 |     |                                        | Same as 1, but the FK is not a PK                                        |
-| 3   | <code>a }o--o&#124; b</code>           | Same as 2, but the FK is nullable                                        |
+| 3   | <code>a }o--o&#124; b</code>           | Same as 2, but at least one column of the FK is nullable                 |
+| 4   | <code>a &#124;o--&#124;&#124; b</code> | Same as 2, but the FK column is unique on its own                        |
+| 5   | <code>a &#124;o--o&#124; b</code>      | Same as 1 or 4, but at least one column of the FK is nullable            |
+
+Partial unique indexes are ignored, except for `where <FK column> is not null` (not detected for Sqlite3).
 
 ## Tests
 
@@ -259,5 +263,5 @@ or via the Makefile targets
 
 ## Roadmap
 
-* [ ] Support `}o--o|` relation (currently displayed as `}o--||`)
-* [ ] Take unique constraints into account
+* [x] Support `}o--o|` relation
+* [x] Take unique constraints into account
