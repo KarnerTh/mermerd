@@ -119,7 +119,14 @@ select
   fk.name "pkTableName",
   pk."from", 
     coalesce((select pk > 0 from pragma_table_info(fk.name) ti where ti.name = pk."from"), 0) "isPrimary", -- first pk has 1, second has 2 ...
-    coalesce((select count(*) > 1 from pragma_table_info(fk.name) ti where pk > 0), 0) "hasMultiplePK"
+    coalesce((select count(*) > 1 from pragma_table_info(fk.name) ti where pk > 0), 0) "hasMultiplePK",
+    -- primary key columns are ignored, because sqlite reports them as nullable without an explicit "not null"
+    exists(
+      select 1
+        from pragma_foreign_key_list(fk.name) fkc
+        join pragma_table_info(fk.name) ti on ti.name = fkc."from"
+      where fkc.id = pk.id and ti.pk = 0 and ti."notnull" = 0
+    ) "isNullable"
     from sqlite_master fk
       join pragma_foreign_key_list(fk.name) pk on pk."table" != fk.name
   where fk.name = :tableName or pk."table" = :tableName
@@ -140,6 +147,7 @@ select
 			&constraint.ColumnName,
 			&constraint.IsPrimary,
 			&constraint.HasMultiplePK,
+			&constraint.IsNullable,
 		)
 
 		if err != nil {

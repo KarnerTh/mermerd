@@ -182,12 +182,25 @@ func (c *postgresConnector) GetConstraints(tableName TableDetail) ([]ConstraintR
 								   and kc.constraint_schema = tc.constraint_schema
 			where tc.table_name = fk.table_name
 			  and tc.table_schema = fk.table_schema
-			  and tc.constraint_type = 'PRIMARY KEY')
+			  and tc.constraint_type = 'PRIMARY KEY'),
+		   exists(select 1
+			from information_schema.key_column_usage kc
+					 inner join information_schema.columns col
+								on col.table_schema = kc.table_schema
+								   and col.table_name = kc.table_name
+								   and col.column_name = kc.column_name
+			where kc.constraint_name = c.constraint_name
+			  and kc.constraint_schema = c.constraint_schema
+			  and kc.table_name = fk.table_name
+			  and col.is_nullable = 'YES') "isNullable"
 	from information_schema.referential_constraints c
 			 inner join information_schema.table_constraints fk on c.constraint_name = fk.constraint_name
+			   and c.constraint_schema = fk.constraint_schema
 			 inner join information_schema.table_constraints pk on c.unique_constraint_name = pk.constraint_name
 			   and c.unique_constraint_schema = pk.constraint_schema
 			 inner join information_schema.key_column_usage kcu on c.constraint_name = kcu.constraint_name
+			   and c.constraint_schema = kcu.constraint_schema
+			   and fk.table_name = kcu.table_name
 	where c.constraint_schema = $1 and (fk.table_name = $2 or pk.table_name = $2);
 		`, tableName.Schema, tableName.Name)
 	if err != nil {
@@ -206,6 +219,7 @@ func (c *postgresConnector) GetConstraints(tableName TableDetail) ([]ConstraintR
 			&constraint.ColumnName,
 			&constraint.IsPrimary,
 			&constraint.HasMultiplePK,
+			&constraint.IsNullable,
 		)
 
 		if err != nil {

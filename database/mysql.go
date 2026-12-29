@@ -153,7 +153,18 @@ func (c *mySqlConnector) GetConstraints(tableName TableDetail) ([]ConstraintResu
 				   from information_schema.KEY_COLUMN_USAGE kc
 				   where kc.TABLE_NAME = c.TABLE_NAME
 					 and kc.CONSTRAINT_NAME = 'PRIMARY'
-			   ) "hasMultiplePk"
+			   ) "hasMultiplePk",
+			   exists(
+				   select 1
+				   from information_schema.KEY_COLUMN_USAGE kc
+							inner join information_schema.COLUMNS col
+									   on col.TABLE_SCHEMA = kc.TABLE_SCHEMA and col.TABLE_NAME = kc.TABLE_NAME and
+										  col.COLUMN_NAME = kc.COLUMN_NAME
+				   where kc.CONSTRAINT_NAME = kcu.CONSTRAINT_NAME
+					 and kc.CONSTRAINT_SCHEMA = kcu.CONSTRAINT_SCHEMA
+					 and kc.TABLE_NAME = kcu.TABLE_NAME
+					 and col.IS_NULLABLE = 'YES'
+			   ) "isNullable"
 		from information_schema.REFERENTIAL_CONSTRAINTS c
     		inner join information_schema.KEY_COLUMN_USAGE kcu on c.CONSTRAINT_NAME = kcu.CONSTRAINT_NAME
 		where c.CONSTRAINT_SCHEMA = ? and (c.TABLE_NAME = ? or c.REFERENCED_TABLE_NAME = ?)
@@ -174,6 +185,7 @@ func (c *mySqlConnector) GetConstraints(tableName TableDetail) ([]ConstraintResu
 			&constraint.ColumnName,
 			&constraint.IsPrimary,
 			&constraint.HasMultiplePK,
+			&constraint.IsNullable,
 		)
 
 		if err != nil {

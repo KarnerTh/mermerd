@@ -3,8 +3,9 @@ package diagram
 type ErdRelationType string
 
 const (
-	relationOneToOne  ErdRelationType = "|o--||"
-	relationManyToOne ErdRelationType = "}o--||"
+	relationOneToOne        ErdRelationType = "|o--||"
+	relationManyToOne       ErdRelationType = "}o--||"
+	relationManyToZeroOrOne ErdRelationType = "}o--o|"
 )
 
 type ErdAttributeKey string

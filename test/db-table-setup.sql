@@ -51,3 +51,22 @@ create table test_1_b
     foreign key (aid, bid) references test_1_a (id, xid)
 );
 
+
+-- Test cases for nullable foreign keys
+create table test_nullable_fk
+(
+    id         int not null primary key,
+    article_id int not null,
+    label_id   int,
+    foreign key (article_id) references article (id),
+    foreign key (label_id) references label (id)
+);
+
+create table test_nullable_composite_fk
+(
+    id         int not null,
+    xid        int not null,
+    parent_xid int,
+    primary key (id, xid),
+    foreign key (id, parent_xid) references test_1_a (id, xid)
+);

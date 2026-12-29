@@ -13,25 +13,30 @@ import (
 
 func TestGetRelation(t *testing.T) {
 	testCases := []struct {
+		name             string
 		isPrimary        bool
 		hasMultiplePK    bool
+		isNullable       bool
 		expectedRelation ErdRelationType
 	}{
-		{true, true, relationManyToOne},
-		{false, true, relationManyToOne},
-		{false, false, relationManyToOne},
-		{true, false, relationOneToOne},
+		{"fk is the only pk", true, false, false, relationOneToOne},
+		{"fk is part of a composite pk", true, true, false, relationManyToOne},
+		{"fk is not a pk", false, false, false, relationManyToOne},
+		{"fk is not part of the composite pk", false, true, false, relationManyToOne},
+		{"nullable fk", false, false, true, relationManyToZeroOrOne},
+		{"nullable fk in table with composite pk", false, true, true, relationManyToZeroOrOne},
+		{"pk column of a composite fk with another nullable column", true, true, true, relationManyToZeroOrOne},
 	}
 
-	for index, testCase := range testCases {
-		t.Run(fmt.Sprintf("run #%d", index), func(t *testing.T) {
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
 			// Arrange
 			constraint := database.ConstraintResult{
-				FkTable:        "tableA",
-				PkTable:        "tableB",
-				ConstraintName: "constraintXY",
-				IsPrimary:      testCase.isPrimary,
-				HasMultiplePK:  testCase.hasMultiplePK,
+				FkTable:       "tableA",
+				PkTable:       "tableB",
+				IsPrimary:     testCase.isPrimary,
+				HasMultiplePK: testCase.hasMultiplePK,
+				IsNullable:    testCase.isNullable,
 			}
 
 			// Act
