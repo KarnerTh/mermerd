@@ -126,7 +126,16 @@ select
         from pragma_foreign_key_list(fk.name) fkc
         join pragma_table_info(fk.name) ti on ti.name = fkc."from"
       where fkc.id = pk.id and ti.pk = 0 and ti."notnull" = 0
-    ) "isNullable"
+    ) "isNullable",
+    exists(
+      select 1
+      from pragma_index_list(fk.name) i
+      where i."unique" = 1
+        and i.origin <> 'pk'
+        and i.partial = 0 -- the condition is only available as raw sql, so "where <column> is not null" is not detected
+        and (select count(*) from pragma_index_info(i.name)) = 1
+        and (select ii.name from pragma_index_info(i.name) ii) = pk."from"
+    ) "isUnique"
     from sqlite_master fk
       join pragma_foreign_key_list(fk.name) pk on pk."table" != fk.name
   where fk.name = :tableName or pk."table" = :tableName
@@ -148,6 +157,7 @@ select
 			&constraint.IsPrimary,
 			&constraint.HasMultiplePK,
 			&constraint.IsNullable,
+			&constraint.IsUnique,
 		)
 
 		if err != nil {

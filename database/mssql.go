@@ -198,7 +198,22 @@ select fk.table_name,
                                          col.column_name = kc.column_name
                   where kc.constraint_name = c.constraint_name
                     and kc.constraint_schema = c.constraint_schema
-                    and col.is_nullable = 'YES'), 'true', 'false') "isNullable"
+                    and col.is_nullable = 'YES'), 'true', 'false') "isNullable",
+       IIF(exists(select 1
+                  from sys.indexes i
+                           inner join sys.index_columns ic
+                                      on ic.object_id = i.object_id and ic.index_id = i.index_id and ic.key_ordinal > 0
+                  where i.object_id = OBJECT_ID(QUOTENAME(fk.table_schema) + '.' + QUOTENAME(fk.table_name))
+                    and i.is_unique = 1
+                    and i.is_primary_key = 0
+                    and i.is_disabled = 0
+                    -- rows without a reference are irrelevant, so "where <column> is not null" is still unique
+                    -- the collations differ in contained databases, so an explicit one is needed
+                    and (i.has_filter = 0 or i.filter_definition collate catalog_default =
+                                             '(' + QUOTENAME(kcu.column_name) + ' IS NOT NULL)' collate catalog_default)
+                  group by i.index_id
+                  having COUNT(*) = 1
+                     and MAX(COL_NAME(ic.object_id, ic.column_id)) = kcu.column_name), 'true', 'false') "isUnique"
 from information_schema.referential_constraints c
          inner join information_schema.table_constraints fk on c.constraint_name = fk.constraint_name
              and c.constraint_schema = fk.constraint_schema
@@ -225,6 +240,7 @@ where c.CONSTRAINT_SCHEMA = @p1 and (fk.table_name = @p2 or pk.table_name = @p2)
 			&constraint.IsPrimary,
 			&constraint.HasMultiplePK,
 			&constraint.IsNullable,
+			&constraint.IsUnique,
 		)
 
 		if err != nil {

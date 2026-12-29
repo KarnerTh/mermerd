@@ -70,3 +70,30 @@ create table test_nullable_composite_fk
     primary key (id, xid),
     foreign key (id, parent_xid) references test_1_a (id, xid)
 );
+
+
+-- Test case for unique foreign keys
+create table test_4_unique_fk
+(
+    id            int not null primary key,
+    constraint_id int unique,
+    index_id      int not null,
+    first_id      int not null,
+    second_id     int not null,
+    plain_id      int not null,
+    partial_id    int,
+    not_null_id   int,
+    include_id    int not null,
+    unique (first_id, second_id),
+    foreign key (constraint_id) references article (id),
+    foreign key (index_id) references article (id),
+    foreign key (first_id) references article (id),
+    foreign key (second_id) references article (id),
+    foreign key (plain_id) references article (id),
+    foreign key (partial_id) references article (id),
+    foreign key (not_null_id) references article (id),
+    foreign key (include_id) references article (id)
+);
+
+create unique index test_4_unique_index on test_4_unique_fk (index_id);
+create index test_4_plain_index on test_4_unique_fk (plain_id);

@@ -27,7 +27,7 @@ func TestCreate(t *testing.T) {
 	userTable := database.TableDetail{Schema: "public", Name: "user"}
 	articleTable := database.TableDetail{Schema: "public", Name: "article"}
 
-	t.Run("Relation depends on the nullability of the foreign key", func(t *testing.T) {
+	t.Run("Relation depends on the nullability and uniqueness of the foreign key", func(t *testing.T) {
 		// Arrange
 		result := &database.Result{Tables: []database.TableResult{
 			{
@@ -36,6 +36,8 @@ func TestCreate(t *testing.T) {
 					{FkSchema: "public", FkTable: "article", PkSchema: "public", PkTable: "user", ColumnName: "author_id"},
 					{FkSchema: "public", FkTable: "article", PkSchema: "public", PkTable: "user", ColumnName: "reviewer_id", IsNullable: true},
 					{FkSchema: "public", FkTable: "article", PkSchema: "public", PkTable: "article", ColumnName: "parent_id", IsNullable: true},
+					{FkSchema: "public", FkTable: "article", PkSchema: "public", PkTable: "user", ColumnName: "draft_id", IsUnique: true},
+					{FkSchema: "public", FkTable: "article", PkSchema: "public", PkTable: "user", ColumnName: "teaser_id", IsNullable: true, IsUnique: true},
 				},
 			},
 			{Table: userTable},
@@ -50,6 +52,8 @@ func TestCreate(t *testing.T) {
 		assert.Contains(t, output.String(), `article }o--|| user : "author_id"`)
 		assert.Contains(t, output.String(), `article }o--o| user : "reviewer_id"`)
 		assert.Contains(t, output.String(), `article }o--o| article : "parent_id"`)
+		assert.Contains(t, output.String(), `article |o--|| user : "draft_id"`)
+		assert.Contains(t, output.String(), `article |o--o| user : "teaser_id"`)
 	})
 
 	t.Run("Nullable foreign key of a table that is not selected", func(t *testing.T) {

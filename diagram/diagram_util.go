@@ -11,15 +11,18 @@ import (
 )
 
 func getRelation(constraint database.ConstraintResult) ErdRelationType {
-	if constraint.IsPrimary && !constraint.HasMultiplePK {
+	isUnique := constraint.IsUnique || (constraint.IsPrimary && !constraint.HasMultiplePK)
+
+	switch {
+	case isUnique && constraint.IsNullable:
+		return relationOneToZeroOrOne
+	case isUnique:
 		return relationOneToOne
-	}
-
-	if constraint.IsNullable {
+	case constraint.IsNullable:
 		return relationManyToZeroOrOne
+	default:
+		return relationManyToOne
 	}
-
-	return relationManyToOne
 }
 
 func tableNameInSlice(slice []ErdTableData, tableName string) bool {

@@ -21,7 +21,7 @@ create table tenant_2.posts
     author_id  int references tenant_1.users(id)
 );
 
--- Same constraint name in multiple schemas, but only one of the foreign keys is nullable
+-- Same constraint name in multiple schemas, but one foreign key is nullable and the other one is unique
 create table tenant_1.comments
 (
     id      int not null primary key,
@@ -32,6 +32,6 @@ create table tenant_1.comments
 create table tenant_2.comments
 (
     id      int not null primary key,
-    user_id int not null,
+    user_id int not null unique,
     constraint comments_user_fk foreign key (user_id) references tenant_2.users (id)
 );

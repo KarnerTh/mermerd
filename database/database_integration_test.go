@@ -2,10 +2,12 @@ package database
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/sirupsen/logrus"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 type columnTestResult struct {
@@ -125,6 +127,7 @@ func TestDatabaseIntegrations(t *testing.T) {
 					{Schema: schema, Name: "test_nullable_composite_fk"},
 					{Schema: schema, Name: "test_2_enum"},
 					{Schema: schema, Name: "test_3_a"},
+					{Schema: schema, Name: "test_4_unique_fk"},
 				}
 				if testCase.dbType == Postgres {
 					expectedResult = append(expectedResult, []TableDetail{
@@ -320,6 +323,42 @@ func TestDatabaseIntegrations(t *testing.T) {
 						})
 					}
 				})
+
+				t.Run("Unique foreign keys", func(t *testing.T) {
+					// the result must not depend on the side of the relation that is requested
+					for _, requestedTable := range []string{"test_4_unique_fk", "article"} {
+						t.Run(requestedTable, func(t *testing.T) {
+							// Arrange
+							tableName := TableDetail{Schema: testCase.schema, Name: requestedTable}
+
+							// Act
+							constraintResults, err := connector.GetConstraints(tableName)
+
+							// Assert
+							assert.Nil(t, err)
+							count := 0
+							isUnique := make(map[string]bool)
+							for _, constraint := range constraintResults {
+								if constraint.FkTable == "test_4_unique_fk" {
+									count++
+									isUnique[constraint.ColumnName] = constraint.IsUnique
+								}
+							}
+							assert.Equal(t, 8, count)
+							assert.Equal(t, map[string]bool{
+								"constraint_id": true,
+								"index_id":      true,
+								"first_id":      false,
+								"second_id":     false,
+								"plain_id":      false,
+								"partial_id":    false,
+								// the condition of a partial index is not evaluated for sqlite
+								"not_null_id": testCase.dbType != Sqlite3,
+								"include_id":  true,
+							}, isUnique)
+						})
+					}
+				})
 			})
 
 			t.Run("Multiple schemas (Issue #23)", func(t *testing.T) {
@@ -350,6 +389,7 @@ func TestDatabaseIntegrations(t *testing.T) {
 						{Schema: testCase.schema, Name: "test_nullable_composite_fk"},
 						{Schema: testCase.schema, Name: "test_2_enum"},
 						{Schema: testCase.schema, Name: "test_3_a"},
+						{Schema: testCase.schema, Name: "test_4_unique_fk"},
 						{Schema: secondSchema, Name: "test_3_b"},
 						{Schema: secondSchema, Name: "test_3_c"},
 					}
@@ -412,7 +452,10 @@ func TestDatabaseIntegrations(t *testing.T) {
 
 				connector := getConnectionAndConnect(t)
 
-				for schema, isNullable := range map[string]bool{"tenant_1": true, "tenant_2": false} {
+				for schema, expected := range map[string]struct{ isNullable, isUnique bool }{
+					"tenant_1": {isNullable: true, isUnique: false},
+					"tenant_2": {isNullable: false, isUnique: true},
+				} {
 					t.Run(schema, func(t *testing.T) {
 						// Act
 						constraintResults, err := connector.GetConstraints(TableDetail{Schema: schema, Name: "comments"})
@@ -423,7 +466,8 @@ func TestDatabaseIntegrations(t *testing.T) {
 						if len(constraintResults) >= 1 {
 							assert.Equal(t, schema, constraintResults[0].FkSchema)
 							assert.Equal(t, schema, constraintResults[0].PkSchema)
-							assert.Equal(t, isNullable, constraintResults[0].IsNullable)
+							assert.Equal(t, expected.isNullable, constraintResults[0].IsNullable)
+							assert.Equal(t, expected.isUnique, constraintResults[0].IsUnique)
 						}
 					})
 				}
@@ -486,4 +530,29 @@ func TestDatabaseIntegrations(t *testing.T) {
 			})
 		})
 	}
+}
+
+func TestMsSqlContainedDatabase(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+
+	// Arrange
+	connectionString := strings.Replace(testConnectionMsSql.connectionString, "database=mermerd_test", "database=mermerd_contained_test", 1)
+	connector, err := NewConnectorFactory().NewConnector(connectionString)
+	require.NoError(t, err)
+	require.NoError(t, connector.Connect())
+	defer connector.Close()
+
+	// Act
+	constraintResults, err := connector.GetConstraints(TableDetail{Schema: testConnectionMsSql.schema, Name: "test_contained_b"})
+
+	// Assert
+	assert.Nil(t, err)
+	assert.Len(t, constraintResults, 3)
+	isUnique := make(map[string]bool)
+	for _, constraint := range constraintResults {
+		isUnique[constraint.ColumnName] = constraint.IsUnique
+	}
+	assert.Equal(t, map[string]bool{"unique_id": true, "not_null_id": true, "partial_id": false}, isUnique)
 }

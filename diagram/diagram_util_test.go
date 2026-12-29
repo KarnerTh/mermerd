@@ -17,15 +17,24 @@ func TestGetRelation(t *testing.T) {
 		isPrimary        bool
 		hasMultiplePK    bool
 		isNullable       bool
+		isUnique         bool
 		expectedRelation ErdRelationType
 	}{
-		{"fk is the only pk", true, false, false, relationOneToOne},
-		{"fk is part of a composite pk", true, true, false, relationManyToOne},
-		{"fk is not a pk", false, false, false, relationManyToOne},
-		{"fk is not part of the composite pk", false, true, false, relationManyToOne},
-		{"nullable fk", false, false, true, relationManyToZeroOrOne},
-		{"nullable fk in table with composite pk", false, true, true, relationManyToZeroOrOne},
-		{"pk column of a composite fk with another nullable column", true, true, true, relationManyToZeroOrOne},
+		{"fk is the only pk", true, false, false, false, relationOneToOne},
+		{"fk is part of a composite pk", true, true, false, false, relationManyToOne},
+		{"fk is not a pk", false, false, false, false, relationManyToOne},
+		{"fk is not part of the composite pk", false, true, false, false, relationManyToOne},
+		{"nullable fk", false, false, true, false, relationManyToZeroOrOne},
+		{"nullable fk in table with composite pk", false, true, true, false, relationManyToZeroOrOne},
+		{"pk column of a composite fk with another nullable column", true, true, true, false, relationManyToZeroOrOne},
+		{"unique fk", false, false, false, true, relationOneToOne},
+		{"unique fk in table with composite pk", false, true, false, true, relationOneToOne},
+		{"unique fk is the only pk", true, false, false, true, relationOneToOne},
+		{"unique fk is part of a composite pk", true, true, false, true, relationOneToOne},
+		{"nullable unique fk", false, false, true, true, relationOneToZeroOrOne},
+		{"nullable unique fk in table with composite pk", false, true, true, true, relationOneToZeroOrOne},
+		{"unique pk column of a composite fk with another nullable column", true, true, true, true, relationOneToZeroOrOne},
+		{"only pk is part of a composite fk with another nullable column", true, false, true, false, relationOneToZeroOrOne},
 	}
 
 	for _, testCase := range testCases {
@@ -37,6 +46,7 @@ func TestGetRelation(t *testing.T) {
 				IsPrimary:     testCase.isPrimary,
 				HasMultiplePK: testCase.hasMultiplePK,
 				IsNullable:    testCase.isNullable,
+				IsUnique:      testCase.isUnique,
 			}
 
 			// Act

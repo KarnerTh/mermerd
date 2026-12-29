@@ -38,6 +38,7 @@ type ConstraintResult struct {
 	IsPrimary      bool
 	HasMultiplePK  bool
 	IsNullable     bool
+	IsUnique       bool
 }
 
 // AppendIfNotExists ensures that only unique items are appended to the list of constraints

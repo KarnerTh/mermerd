@@ -192,7 +192,23 @@ func (c *postgresConnector) GetConstraints(tableName TableDetail) ([]ConstraintR
 			where kc.constraint_name = c.constraint_name
 			  and kc.constraint_schema = c.constraint_schema
 			  and kc.table_name = fk.table_name
-			  and col.is_nullable = 'YES') "isNullable"
+			  and col.is_nullable = 'YES') "isNullable",
+		   exists(select 1
+				  from pg_index i
+						   inner join pg_class cls on cls.oid = i.indrelid
+						   inner join pg_namespace ns on ns.oid = cls.relnamespace
+						   inner join pg_attribute a on a.attrelid = i.indrelid and a.attnum = i.indkey[0]
+				  where cls.relname = fk.table_name
+					and ns.nspname = fk.table_schema
+					and a.attname = kcu.column_name
+					-- indnkeyatts excludes the columns of an "include" clause, but does not exist before postgres 11
+					and coalesce((to_jsonb(i) ->> 'indnkeyatts')::int, i.indnatts) = 1
+					and i.indisunique
+					and i.indisvalid
+					and not i.indisprimary
+					-- rows without a reference are irrelevant, so "where <column> is not null" is still unique
+					and (i.indpred is null
+						or pg_get_expr(i.indpred, i.indrelid) = format('(%I IS NOT NULL)', a.attname))) "isUnique"
 	from information_schema.referential_constraints c
 			 inner join information_schema.table_constraints fk on c.constraint_name = fk.constraint_name
 			   and c.constraint_schema = fk.constraint_schema
@@ -220,6 +236,7 @@ func (c *postgresConnector) GetConstraints(tableName TableDetail) ([]ConstraintR
 			&constraint.IsPrimary,
 			&constraint.HasMultiplePK,
 			&constraint.IsNullable,
+			&constraint.IsUnique,
 		)
 
 		if err != nil {

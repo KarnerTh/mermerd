@@ -4,6 +4,7 @@ type ErdRelationType string
 
 const (
 	relationOneToOne        ErdRelationType = "|o--||"
+	relationOneToZeroOrOne  ErdRelationType = "|o--o|"
 	relationManyToOne       ErdRelationType = "}o--||"
 	relationManyToZeroOrOne ErdRelationType = "}o--o|"
 )

@@ -164,7 +164,24 @@ func (c *mySqlConnector) GetConstraints(tableName TableDetail) ([]ConstraintResu
 					 and kc.CONSTRAINT_SCHEMA = kcu.CONSTRAINT_SCHEMA
 					 and kc.TABLE_NAME = kcu.TABLE_NAME
 					 and col.IS_NULLABLE = 'YES'
-			   ) "isNullable"
+			   ) "isNullable",
+			   exists(
+				   select 1
+				   from information_schema.STATISTICS s
+				   where s.TABLE_SCHEMA = kcu.TABLE_SCHEMA
+					 and s.TABLE_NAME = kcu.TABLE_NAME
+					 and s.COLUMN_NAME = kcu.COLUMN_NAME
+					 and s.NON_UNIQUE = 0
+					 and s.INDEX_NAME <> 'PRIMARY'
+					 and not exists(
+						 select 1
+						 from information_schema.STATISTICS other
+						 where other.TABLE_SCHEMA = s.TABLE_SCHEMA
+						   and other.TABLE_NAME = s.TABLE_NAME
+						   and other.INDEX_NAME = s.INDEX_NAME
+						   and other.SEQ_IN_INDEX <> s.SEQ_IN_INDEX
+					 )
+			   ) "isUnique"
 		from information_schema.REFERENTIAL_CONSTRAINTS c
     		inner join information_schema.KEY_COLUMN_USAGE kcu on c.CONSTRAINT_NAME = kcu.CONSTRAINT_NAME
 		where c.CONSTRAINT_SCHEMA = ? and (c.TABLE_NAME = ? or c.REFERENCED_TABLE_NAME = ?)
@@ -186,6 +203,7 @@ func (c *mySqlConnector) GetConstraints(tableName TableDetail) ([]ConstraintResu
 			&constraint.IsPrimary,
 			&constraint.HasMultiplePK,
 			&constraint.IsNullable,
+			&constraint.IsUnique,
 		)
 
 		if err != nil {
